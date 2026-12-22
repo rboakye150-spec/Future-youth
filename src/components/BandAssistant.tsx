@@ -54,11 +54,14 @@ export const BandAssistant: React.FC<BandAssistantProps> = ({ onNavigate }) => {
     if (!rawText) setInput('');
     setSending(true);
 
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 25000);
+
     try {
       const historyPayload = messages
-        .filter((m) => m.id !== 'welcome')
+        .filter((m) => m.id !== 'welcome' && m.text.trim().length > 0)
         .slice(-8)
-        .map((m) => ({ role: m.role, text: m.text }));
+        .map((m) => ({ role: m.role, text: m.text.trim().slice(0, 1500) }));
 
       const activeServices = services.filter((s) => s.isActive);
       const activePackages = packages.filter((p) => p.isActive);
@@ -68,53 +71,65 @@ export const BandAssistant: React.FC<BandAssistantProps> = ({ onNavigate }) => {
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
-          message: text,
+          message: text.slice(0, 600),
           history: historyPayload,
           context: {
-            bandName: settings.bandName,
-            currency: settings.currency,
-            ownerName: settings.ownerName,
-            phone: settings.phone,
-            whatsappNumber: settings.whatsappNumber,
-            email: settings.email,
-            location: settings.location,
-            aboutStory: settings.aboutStory,
-            mission: settings.mission,
-            vision: settings.vision,
-            musicStyle: settings.musicStyle,
-            eventTypes: settings.eventTypes,
-            bookingInstructions: settings.bookingInstructions,
-            allowCustomQuote: settings.allowCustomQuote,
-            services: activeServices.map((s) => ({
-              name: s.name,
-              description: s.description,
-              defaultPrice: s.defaultPrice,
-              pricingMethod: s.pricingMethod,
-              includedItems: s.includedItems || [],
-              notes: s.notes || '',
+            bandName: String(settings.bandName || 'Future Youth Band').slice(0, 120),
+            currency: String(settings.currency || 'GH₵').slice(0, 12),
+            ownerName: String(settings.ownerName || '').slice(0, 120),
+            phone: String(settings.phone || '').slice(0, 50),
+            whatsappNumber: String(settings.whatsappNumber || '').slice(0, 50),
+            email: String(settings.email || '').slice(0, 160),
+            location: String(settings.location || '').slice(0, 200),
+            aboutStory: String(settings.aboutStory || '').slice(0, 2000),
+            mission: String(settings.mission || '').slice(0, 800),
+            vision: String(settings.vision || '').slice(0, 800),
+            musicStyle: String(settings.musicStyle || '').slice(0, 500),
+            eventTypes: String(settings.eventTypes || '').slice(0, 500),
+            bookingInstructions: String(settings.bookingInstructions || '').slice(0, 1200),
+            allowCustomQuote: Boolean(settings.allowCustomQuote),
+            services: activeServices.slice(0, 30).map((s) => ({
+              name: String(s.name || 'Service').slice(0, 120),
+              description: String(s.description || '').slice(0, 800),
+              defaultPrice: Number(s.defaultPrice) || 0,
+              pricingMethod: s.pricingMethod || 'fixed',
+              includedItems: Array.isArray(s.includedItems)
+                ? s.includedItems.slice(0, 15).map((item) => String(item || '').slice(0, 200))
+                : [],
+              notes: String(s.notes || '').slice(0, 400),
             })),
-            packages: activePackages.map((p) => ({
-              name: p.name,
-              description: p.description,
-              price: p.price,
-              pricingMethod: p.pricingMethod,
-              includedItems: p.includedItems || [],
-              notes: p.notes || '',
+            packages: activePackages.slice(0, 40).map((p) => ({
+              name: String(p.name || 'Package').slice(0, 120),
+              description: String(p.description || '').slice(0, 800),
+              price: Number(p.price) || 0,
+              pricingMethod: p.pricingMethod || 'fixed',
+              includedItems: Array.isArray(p.includedItems)
+                ? p.includedItems.slice(0, 15).map((item) => String(item || '').slice(0, 200))
+                : [],
+              notes: String(p.notes || '').slice(0, 400),
             })),
-            faqs: activeFaqs.map((f) => ({
-              question: f.question,
-              answer: f.answer,
+            faqs: activeFaqs.slice(0, 40).map((f) => ({
+              question: String(f.question || '').slice(0, 260),
+              answer: String(f.answer || '').slice(0, 1200),
             })),
-            knowledge: activeKb.map((k) => ({
-              title: k.title,
-              content: k.content,
+            knowledge: activeKb.slice(0, 30).map((k) => ({
+              title: String(k.title || '').slice(0, 120),
+              content: String(k.content || '').slice(0, 1600),
             })),
           },
         }),
       });
 
-      const data = (await response.json()) as { reply?: string; error?: string };
+      const rawText = await response.text();
+      let data: { reply?: string; error?: string } = {};
+      try {
+        data = JSON.parse(rawText) as { reply?: string; error?: string };
+      } catch {
+        data = {};
+      }
+
       if (!response.ok) {
         setMessages((prev) => [
           ...prev,
@@ -123,7 +138,7 @@ export const BandAssistant: React.FC<BandAssistantProps> = ({ onNavigate }) => {
             role: 'assistant',
             text:
               data.error ||
-              "I don't have that information. Please contact the band owner directly on WhatsApp.",
+              "I don't have that information right now. Please contact the band owner directly on WhatsApp.",
           },
         ]);
       } else {
@@ -138,16 +153,20 @@ export const BandAssistant: React.FC<BandAssistantProps> = ({ onNavigate }) => {
           },
         ]);
       }
-    } catch {
+    } catch (err) {
+      const timedOut = err instanceof Error && err.name === 'AbortError';
       setMessages((prev) => [
         ...prev,
         {
           id: `a_${Date.now()}`,
           role: 'assistant',
-          text: "I couldn't connect right now. Please contact the band owner directly on WhatsApp.",
+          text: timedOut
+            ? 'The reply is taking longer than expected. Please try again or contact the band owner directly on WhatsApp.'
+            : "I couldn't connect right now. Please contact the band owner directly on WhatsApp.",
         },
       ]);
     } finally {
+      window.clearTimeout(timeoutId);
       setSending(false);
     }
   };

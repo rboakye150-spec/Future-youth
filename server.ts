@@ -20,78 +20,116 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true });
 });
 
+const safeText = (maxLen: number, fallback = '') =>
+  z
+    .string()
+    .nullish()
+    .transform((v) => (typeof v === 'string' ? v.slice(0, maxLen) : fallback))
+    .pipe(z.string())
+    .default(fallback);
+
 const chatHistoryItemSchema = z.object({
   role: z.enum(['user', 'assistant']),
-  text: z.string().min(1).max(1500),
+  text: z.string().trim().min(1).transform((v) => v.slice(0, 1500)),
 });
 
 const chatRequestSchema = z.object({
   message: z.string().trim().min(1).max(600),
-  history: z.array(chatHistoryItemSchema).max(10).optional().default([]),
-  context: z.object({
-    bandName: z.string().max(120).optional().default('Future Youth Band'),
-    currency: z.string().max(12).optional().default('GH₵'),
-    ownerName: z.string().max(120).optional().default(''),
-    phone: z.string().max(50).optional().default(''),
-    whatsappNumber: z.string().max(50).optional().default(''),
-    email: z.string().max(160).optional().default(''),
-    location: z.string().max(200).optional().default(''),
-    aboutStory: z.string().max(2000).optional().default(''),
-    mission: z.string().max(800).optional().default(''),
-    vision: z.string().max(800).optional().default(''),
-    musicStyle: z.string().max(500).optional().default(''),
-    eventTypes: z.string().max(500).optional().default(''),
-    bookingInstructions: z.string().max(1200).optional().default(''),
-    allowCustomQuote: z.boolean().optional().default(true),
-    services: z
-      .array(
-        z.object({
-          name: z.string().max(120),
-          description: z.string().max(800).optional().default(''),
-          defaultPrice: z.number().nonnegative(),
-          pricingMethod: z.enum(['fixed', 'per_day', 'per_hour', 'custom']),
-          includedItems: z.array(z.string().max(200)).max(15).optional().default([]),
-          notes: z.string().max(400).optional().default(''),
-        }),
-      )
-      .max(30)
-      .optional()
-      .default([]),
-    packages: z
-      .array(
-        z.object({
-          name: z.string().max(120),
-          description: z.string().max(800).optional().default(''),
-          price: z.number().nonnegative(),
-          pricingMethod: z.enum(['fixed', 'per_day', 'per_hour', 'custom']),
-          includedItems: z.array(z.string().max(200)).max(15).optional().default([]),
-          notes: z.string().max(400).optional().default(''),
-        }),
-      )
-      .max(40)
-      .optional()
-      .default([]),
-    faqs: z
-      .array(
-        z.object({
-          question: z.string().max(260),
-          answer: z.string().max(1200),
-        }),
-      )
-      .max(40)
-      .optional()
-      .default([]),
-    knowledge: z
-      .array(
-        z.object({
-          title: z.string().max(120),
-          content: z.string().max(1600),
-        }),
-      )
-      .max(30)
-      .optional()
-      .default([]),
-  }),
+  history: z.array(chatHistoryItemSchema).max(12).optional().default([]),
+  context: z
+    .object({
+      bandName: safeText(120, 'Future Youth Band'),
+      currency: safeText(12, 'GH₵'),
+      ownerName: safeText(120),
+      phone: safeText(50),
+      whatsappNumber: safeText(50),
+      email: safeText(160),
+      location: safeText(200),
+      aboutStory: safeText(2000),
+      mission: safeText(800),
+      vision: safeText(800),
+      musicStyle: safeText(500),
+      eventTypes: safeText(500),
+      bookingInstructions: safeText(1200),
+      allowCustomQuote: z.boolean().optional().default(true),
+      services: z
+        .array(
+          z.object({
+            name: safeText(120, 'Service'),
+            description: safeText(800),
+            defaultPrice: z.coerce.number().nonnegative().catch(0),
+            pricingMethod: z.enum(['fixed', 'per_day', 'per_hour', 'custom']).catch('fixed'),
+            includedItems: z
+              .array(z.string().transform((v) => v.slice(0, 200)))
+              .max(15)
+              .optional()
+              .default([]),
+            notes: safeText(400),
+          }),
+        )
+        .max(30)
+        .optional()
+        .default([]),
+      packages: z
+        .array(
+          z.object({
+            name: safeText(120, 'Package'),
+            description: safeText(800),
+            price: z.coerce.number().nonnegative().catch(0),
+            pricingMethod: z.enum(['fixed', 'per_day', 'per_hour', 'custom']).catch('fixed'),
+            includedItems: z
+              .array(z.string().transform((v) => v.slice(0, 200)))
+              .max(15)
+              .optional()
+              .default([]),
+            notes: safeText(400),
+          }),
+        )
+        .max(40)
+        .optional()
+        .default([]),
+      faqs: z
+        .array(
+          z.object({
+            question: safeText(260),
+            answer: safeText(1200),
+          }),
+        )
+        .max(40)
+        .optional()
+        .default([]),
+      knowledge: z
+        .array(
+          z.object({
+            title: safeText(120),
+            content: safeText(1600),
+          }),
+        )
+        .max(30)
+        .optional()
+        .default([]),
+    })
+    .optional()
+    .default({
+      bandName: 'Future Youth Band',
+      currency: 'GH₵',
+      ownerName: '',
+      phone: '',
+      whatsappNumber: '',
+      email: '',
+      location: '',
+      aboutStory: '',
+      mission: '',
+      vision: '',
+      musicStyle: '',
+      eventTypes: '',
+      bookingInstructions: '',
+      allowCustomQuote: true,
+      services: [],
+      packages: [],
+      faqs: [],
+      knowledge: [],
+    }),
 });
 
 function formatPricing(amount: number, method: string, currency: string): string {
@@ -179,6 +217,7 @@ function buildSystemInstruction(ctx: z.infer<typeof chatRequestSchema>['context'
 app.post('/api/chat', async (req, res) => {
   const parsed = chatRequestSchema.safeParse(req.body);
   if (!parsed.success) {
+    console.warn('Band Assistant validation error:', parsed.error.issues);
     res.status(400).json({ error: 'Please send a valid message.' });
     return;
   }
@@ -197,24 +236,39 @@ app.post('/api/chat', async (req, res) => {
     httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
   });
 
-  try {
-    const conversationPrompt =
-      history.length > 0
-        ? [
-            ...history.map((item) => `${item.role === 'user' ? 'Visitor' : 'Band Assistant'}: ${item.text}`),
-            `Visitor: ${message}`,
-          ].join('\n')
-        : message;
+  const conversationPrompt =
+    history.length > 0
+      ? [
+          ...history.map((item) => `${item.role === 'user' ? 'Visitor' : 'Band Assistant'}: ${item.text}`),
+          `Visitor: ${message}`,
+        ].join('\n')
+      : message;
 
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
+  const systemInstruction = buildSystemInstruction(context);
+
+  const callAssistant = () =>
+    ai.interactions.create({
+      model: 'gemini-3.5-flash-lite',
       input: conversationPrompt,
-      system_instruction: buildSystemInstruction(context),
+      system_instruction: systemInstruction,
       generation_config: {
-        thinking_level: 'low',
+        thinking_level: 'minimal',
       },
       store: false,
     });
+
+  try {
+    let interaction;
+    try {
+      interaction = await callAssistant();
+    } catch (firstErr) {
+      const msg = firstErr instanceof Error ? firstErr.message : '';
+      if (/50\d|ECONNRESET|ETIMEDOUT|fetch failed|overloaded/i.test(msg)) {
+        interaction = await callAssistant();
+      } else {
+        throw firstErr;
+      }
+    }
 
     const reply = interaction.output_text?.trim();
     if (!reply) {
@@ -228,6 +282,21 @@ app.post('/api/chat', async (req, res) => {
   } catch (err) {
     const messageText = err instanceof Error ? err.message : 'Unable to reach AI service.';
     console.error('Band Assistant API error:', messageText);
+
+    if (/429|RESOURCE_EXHAUSTED|quota/i.test(messageText)) {
+      res.status(429).json({
+        error: 'The Band Assistant is busy right now. Please try again in a moment or contact the band owner on WhatsApp.',
+      });
+      return;
+    }
+
+    if (/403|PERMISSION_DENIED|API_KEY_INVALID/i.test(messageText)) {
+      res.status(503).json({
+        error: 'The Band Assistant needs its server key checked in Settings > Secrets. Please contact the band owner on WhatsApp meanwhile.',
+      });
+      return;
+    }
+
     res.status(502).json({
       error: 'Unable to get a response right now. Please contact the band owner directly on WhatsApp.',
     });
