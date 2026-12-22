@@ -15,10 +15,25 @@ const isProd = process.env.NODE_ENV === 'production';
 const app = express();
 app.use(express.json({ limit: '128kb' }));
 
-// Health check
+// Health check (also wakes up sleeping server hosts)
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, aiConfigured: Boolean(process.env.GEMINI_API_KEY) });
 });
+
+let cachedAiClient: GoogleGenAI | null = null;
+let cachedAiKey = '';
+
+function getGeminiClient(apiKey: string): GoogleGenAI {
+  if (!cachedAiClient || cachedAiKey !== apiKey) {
+    cachedAiClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+    cachedAiKey = apiKey;
+  }
+  return cachedAiClient;
+}
 
 const safeText = (maxLen: number, fallback = '') =>
   z
@@ -214,7 +229,118 @@ function buildSystemInstruction(ctx: z.infer<typeof chatRequestSchema>['context'
   ].join('\n');
 }
 
+function buildConversationPrompt(
+  message: string,
+  history: { role: 'user' | 'assistant'; text: string }[],
+): string {
+  if (history.length === 0) return message;
+  return [
+    ...history.map((item) => `${item.role === 'user' ? 'Visitor' : 'Band Assistant'}: ${item.text}`),
+    `Visitor: ${message}`,
+  ].join('\n');
+}
+
+function classifyAiError(err: unknown): { status: number; message: string } {
+  const messageText = err instanceof Error ? err.message : 'Unable to reach AI service.';
+  if (/429|RESOURCE_EXHAUSTED|quota/i.test(messageText)) {
+    return {
+      status: 429,
+      message: 'The Band Assistant is busy right now. Please try again in a moment or contact the band owner on WhatsApp.',
+    };
+  }
+  if (/403|PERMISSION_DENIED|API_KEY_INVALID/i.test(messageText)) {
+    return {
+      status: 503,
+      message: 'The Band Assistant needs its server key checked in Settings > Secrets. Please contact the band owner on WhatsApp meanwhile.',
+    };
+  }
+  return {
+    status: 502,
+    message: 'Unable to get a response right now. Please contact the band owner directly on WhatsApp.',
+  };
+}
+
+app.post('/api/chat/stream', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const parsed = chatRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    console.warn('Band Assistant stream validation error:', parsed.error.issues);
+    res.status(400).json({ error: 'Please send a valid message.' });
+    return;
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    res.status(503).json({
+      error: 'The Band Assistant is temporarily unavailable. Please contact the band owner directly on WhatsApp.',
+    });
+    return;
+  }
+
+  const { message, history, context } = parsed.data;
+  const ai = getGeminiClient(apiKey);
+  const conversationPrompt = buildConversationPrompt(message, history);
+  const systemInstruction = buildSystemInstruction(context);
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  let closed = false;
+  res.on('close', () => {
+    if (!res.writableEnded) {
+      closed = true;
+    }
+  });
+
+  const sendEvent = (payload: Record<string, unknown>) => {
+    if (!closed && !res.writableEnded) {
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    }
+  };
+
+  try {
+    const stream = await ai.interactions.create({
+      model: 'gemini-3.5-flash-lite',
+      input: conversationPrompt,
+      system_instruction: systemInstruction,
+      generation_config: {
+        thinking_level: 'minimal',
+      },
+      stream: true,
+      store: false,
+    });
+
+    let sentAny = false;
+    for await (const event of stream) {
+      if (closed) break;
+      if (event.event_type === 'step.delta' && event.delta?.type === 'text' && event.delta.text) {
+        sentAny = true;
+        sendEvent({ delta: event.delta.text });
+      }
+    }
+
+    if (!sentAny && !closed) {
+      sendEvent({
+        delta: "I don't have that information. Please contact the band owner directly on WhatsApp.",
+      });
+    }
+    sendEvent({ done: true });
+  } catch (err) {
+    const messageText = err instanceof Error ? err.message : 'Unable to reach AI service.';
+    console.error('Band Assistant stream API error:', messageText);
+    const classified = classifyAiError(err);
+    sendEvent({ error: classified.message });
+  } finally {
+    if (!res.writableEnded) {
+      res.end();
+    }
+  }
+});
+
 app.post('/api/chat', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   const parsed = chatRequestSchema.safeParse(req.body);
   if (!parsed.success) {
     console.warn('Band Assistant validation error:', parsed.error.issues);
@@ -231,19 +357,8 @@ app.post('/api/chat', async (req, res) => {
   }
 
   const { message, history, context } = parsed.data;
-  const ai = new GoogleGenAI({
-    apiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-  });
-
-  const conversationPrompt =
-    history.length > 0
-      ? [
-          ...history.map((item) => `${item.role === 'user' ? 'Visitor' : 'Band Assistant'}: ${item.text}`),
-          `Visitor: ${message}`,
-        ].join('\n')
-      : message;
-
+  const ai = getGeminiClient(apiKey);
+  const conversationPrompt = buildConversationPrompt(message, history);
   const systemInstruction = buildSystemInstruction(context);
 
   const callAssistant = () =>
@@ -282,24 +397,8 @@ app.post('/api/chat', async (req, res) => {
   } catch (err) {
     const messageText = err instanceof Error ? err.message : 'Unable to reach AI service.';
     console.error('Band Assistant API error:', messageText);
-
-    if (/429|RESOURCE_EXHAUSTED|quota/i.test(messageText)) {
-      res.status(429).json({
-        error: 'The Band Assistant is busy right now. Please try again in a moment or contact the band owner on WhatsApp.',
-      });
-      return;
-    }
-
-    if (/403|PERMISSION_DENIED|API_KEY_INVALID/i.test(messageText)) {
-      res.status(503).json({
-        error: 'The Band Assistant needs its server key checked in Settings > Secrets. Please contact the band owner on WhatsApp meanwhile.',
-      });
-      return;
-    }
-
-    res.status(502).json({
-      error: 'Unable to get a response right now. Please contact the band owner directly on WhatsApp.',
-    });
+    const classified = classifyAiError(err);
+    res.status(classified.status).json({ error: classified.message });
   }
 });
 
@@ -321,6 +420,7 @@ async function startServer() {
       }
       const indexFile = path.join(distDir, 'index.html');
       if (fs.existsSync(indexFile)) {
+        res.setHeader('Cache-Control', 'no-cache');
         res.sendFile(indexFile);
       } else {
         res.status(404).send('Build output not found.');

@@ -19,7 +19,7 @@ export const DEFAULT_SETTINGS: WebsiteSettings = {
   tagline: 'Live music crafted for celebrations, worship, and tribute.',
   heroSubtitle:
     'Book a disciplined live youth ensemble for weddings, funerals, floating events, and church programmes. Fast guest booking with no account required.',
-  ownerName: 'Band Director (Update in Admin Settings)',
+  ownerName: 'Michael',
   phone: '',
   whatsappNumber: '',
   email: '',
