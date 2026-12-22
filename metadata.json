@@ -1,0 +1,6 @@
+{
+  "name": "Future Youth Band",
+  "description": "Live music band website with guest event booking, musician recruitment applications, AI Band Assistant, WhatsApp contact, and mobile-first owner admin dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
