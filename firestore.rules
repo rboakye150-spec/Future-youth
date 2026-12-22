@@ -24,17 +24,27 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isValidEmailKey(key) {
+      return key is string
+        && key.size() >= 5
+        && key.size() <= 160
+        && key.matches('^[^/\\s]+@[^/\\s]+\\.[^/\\s]+$');
+    }
+
     function isBootstrappedOwner() {
       return isSignedIn()
         && request.auth.token.email_verified == true
-        && request.auth.token.email == 'rboakye150@gmail.com';
+        && request.auth.token.email.lower() == 'rboakye150@gmail.com';
     }
 
     function isAdmin() {
       return isBootstrappedOwner()
         || (isSignedIn()
             && request.auth.token.email_verified == true
-            && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+            && (
+              exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+              || exists(/databases/$(database)/documents/adminEmails/$(request.auth.token.email.lower()))
+            ));
     }
 
     function isBoundedString(val, minLen, maxLen) {
@@ -63,6 +73,16 @@ service cloud.firestore {
         && data.keys().hasOnly(['uid', 'email', 'name', 'role', 'createdAt'])
         && isValidId(data.uid)
         && isBoundedString(data.email, 3, 160)
+        && isBoundedString(data.name, 1, 100)
+        && data.role in ['owner', 'admin']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminEmail(data) {
+      return data.keys().hasAll(['email', 'name', 'role', 'createdAt'])
+        && data.keys().hasOnly(['email', 'name', 'role', 'createdAt'])
+        && isValidEmailKey(data.email)
+        && data.email == data.email.lower()
         && isBoundedString(data.name, 1, 100)
         && data.role in ['owner', 'admin']
         && data.createdAt is timestamp;
@@ -264,6 +284,28 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'email']);
       allow delete: if isValidId(adminUid) && isAdmin() && request.auth.uid != adminUid;
+    }
+
+    // Authorized owner/admin emails allowlist (managed by admins)
+    match /adminEmails/{emailKey} {
+      allow get: if isValidEmailKey(emailKey)
+        && (isAdmin() || (isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email.lower() == emailKey));
+      allow list: if isAdmin();
+      allow create: if isValidEmailKey(emailKey)
+        && isAdmin()
+        && isValidAdminEmail(incoming())
+        && incoming().email == emailKey
+        && incoming().createdAt == request.time;
+      allow update: if isValidEmailKey(emailKey)
+        && isAdmin()
+        && isValidAdminEmail(incoming())
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role']);
+      allow delete: if isValidEmailKey(emailKey)
+        && isAdmin()
+        && emailKey != 'rboakye150@gmail.com'
+        && request.auth.token.email.lower() != emailKey;
     }
 
     // Public website settings (owner editable)

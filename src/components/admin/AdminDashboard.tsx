@@ -20,7 +20,7 @@ import { AdminBookingsTab } from './AdminBookingsTab';
 import { AdminCalendarTab } from './AdminCalendarTab';
 import { AdminApplicationsTab } from './AdminApplicationsTab';
 import { AdminCatalogTab } from './AdminCatalogTab';
-import { AdminContentTab } from './AdminContentTab';
+import { AdminContentTab, type ContentSection } from './AdminContentTab';
 import { SafeImage } from '../SafeImage';
 import type { BookingRecord, PublicView, WorkerApplication } from '../../types';
 
@@ -47,6 +47,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
   } = useBandData();
 
   const [activeTab, setActiveTab] = useState<AdminTab>('home');
+  const [contentSection, setContentSection] = useState<ContentSection>('settings');
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [applications, setApplications] = useState<WorkerApplication[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
@@ -402,6 +403,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
                 ))}
               </div>
 
+              {/* Manage Owners & Admins quick shortcut */}
+              <div className="bg-white border border-stone-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-5 h-5" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <h2 className="font-bold text-base">Owners & Admin Access</h2>
+                    <p className="text-xs sm:text-sm text-stone-600">
+                      Add or remove other Google accounts allowed to manage bookings, prices, and website content.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setContentSection('team');
+                    setActiveTab('content');
+                  }}
+                  className="h-11 px-5 rounded-xl bg-[#141413] text-white text-sm font-semibold hover:bg-stone-800 whitespace-nowrap shrink-0"
+                >
+                  Manage Access
+                </button>
+              </div>
+
               {/* Upcoming Preview */}
               <div className="bg-white border border-stone-200 rounded-2xl p-5 space-y-4">
                 <div className="flex items-center justify-between">
@@ -463,7 +489,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
 
           {activeTab === 'catalog' && <AdminCatalogTab />}
 
-          {activeTab === 'content' && <AdminContentTab />}
+          {activeTab === 'content' && <AdminContentTab initialSection={contentSection} />}
         </main>
       </div>
 

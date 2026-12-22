@@ -13,6 +13,18 @@
       },
       "required": ["uid", "email", "name", "role", "createdAt"]
     },
+    "AdminEmail": {
+      "title": "AdminEmail",
+      "description": "Authorized owner or admin email allowlist allowing access before first sign-in.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 160 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["owner", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "name", "role", "createdAt"]
+    },
     "WebsiteSettings": {
       "title": "WebsiteSettings",
       "description": "Editable public configuration and brand copy managed by the owner.",
@@ -192,6 +204,10 @@
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminUser" },
       "description": "Authorized admin accounts."
+    },
+    "/adminEmails/{emailKey}": {
+      "schema": { "$ref": "#/entities/AdminEmail" },
+      "description": "Authorized owner and admin emails (doc ID equals lowercase email)."
     },
     "/websiteSettings/{settingId}": {
       "schema": { "$ref": "#/entities/WebsiteSettings" },

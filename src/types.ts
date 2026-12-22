@@ -6,7 +6,16 @@ export type BookingStatus = 'Pending' | 'Confirmed' | 'Declined' | 'Cancelled' |
 
 export type ApplicationStatus = 'New' | 'Under Review' | 'Contacted' | 'Accepted' | 'Rejected';
 
-export type PublicView = 'home' | 'book' | 'join' | 'admin';
+export type PublicView =
+  | 'home'
+  | 'about'
+  | 'services'
+  | 'gallery'
+  | 'faq'
+  | 'contact'
+  | 'book'
+  | 'join'
+  | 'admin';
 
 export interface WebsiteSettings {
   bandName: string;
@@ -143,6 +152,14 @@ export interface ChatbotKnowledgeItem {
 
 export interface AdminUser {
   uid: string;
+  email: string;
+  name: string;
+  role: 'owner' | 'admin';
+  createdAt?: Timestamp;
+}
+
+export interface AdminEmailRecord {
+  id: string;
   email: string;
   name: string;
   role: 'owner' | 'admin';

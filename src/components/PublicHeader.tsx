@@ -7,24 +7,24 @@ import type { PublicView } from '../types';
 
 interface PublicHeaderProps {
   activeView: PublicView;
-  onNavigate: (view: PublicView, sectionId?: string) => void;
+  onNavigate: (view: PublicView) => void;
 }
 
 export const PublicHeader: React.FC<PublicHeaderProps> = ({ activeView, onNavigate }) => {
   const { settings } = useBandData();
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const navItems: { label: string; sectionId: string }[] = [
-    { label: 'About', sectionId: 'about' },
-    { label: 'Services', sectionId: 'services' },
-    { label: 'Gallery', sectionId: 'gallery' },
-    { label: 'FAQ', sectionId: 'faq' },
-    { label: 'Contact', sectionId: 'contact' },
+  const navItems: { label: string; view: PublicView }[] = [
+    { label: 'About Us', view: 'about' },
+    { label: 'Services', view: 'services' },
+    { label: 'Gallery', view: 'gallery' },
+    { label: 'FAQ', view: 'faq' },
+    { label: 'Contact', view: 'contact' },
   ];
 
-  const handleLink = (sectionId: string) => {
+  const handleLink = (targetView: PublicView) => {
     setMenuOpen(false);
-    onNavigate('home', sectionId);
+    onNavigate(targetView);
   };
 
   const whatsappUrl = buildWhatsAppUrl(
@@ -38,10 +38,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({ activeView, onNaviga
         {/* Zone 1: Brand wordmark (single line) */}
         <button
           type="button"
-          onClick={() => {
-            setMenuOpen(false);
-            onNavigate('home');
-          }}
+          onClick={() => handleLink('home')}
           className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-lg"
         >
           <SafeImage
@@ -58,28 +55,32 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({ activeView, onNaviga
           </span>
         </button>
 
-        {/* Zone 2: Desktop Navigation (4-5 clean single-line links) */}
+        {/* Zone 2: Desktop Navigation (dedicated pages) */}
         <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-stone-600" aria-label="Main navigation">
-          {navItems.map((item) => (
-            <button
-              key={item.sectionId}
-              type="button"
-              onClick={() => handleLink(item.sectionId)}
-              className="hover:text-[#141413] transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-amber-500"
-            >
-              {item.label}
-            </button>
-          ))}
+          {navItems.map((item) => {
+            const isActive = activeView === item.view;
+            return (
+              <button
+                key={item.view}
+                type="button"
+                onClick={() => handleLink(item.view)}
+                className={`transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 ${
+                  isActive
+                    ? 'text-[#141413] font-semibold border-amber-500'
+                    : 'border-transparent hover:text-[#141413] hover:border-amber-500/50'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
         </nav>
 
         {/* Zone 3: Single primary action on desktop, menu button on mobile */}
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => {
-              setMenuOpen(false);
-              onNavigate('book');
-            }}
+            onClick={() => handleLink('book')}
             className={`hidden md:inline-flex items-center justify-center h-10 px-5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
               activeView === 'book'
                 ? 'bg-amber-600 text-white'
@@ -107,24 +108,32 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({ activeView, onNaviga
           <div className="grid grid-cols-1 gap-1">
             <button
               type="button"
-              onClick={() => {
-                setMenuOpen(false);
-                onNavigate('home');
-              }}
-              className="w-full text-left px-4 py-3 min-h-[44px] rounded-xl text-sm font-medium text-stone-800 hover:bg-stone-100"
+              onClick={() => handleLink('home')}
+              className={`w-full text-left px-4 py-3 min-h-[44px] rounded-xl text-sm transition-colors ${
+                activeView === 'home'
+                  ? 'bg-amber-50 text-amber-900 font-semibold'
+                  : 'font-medium text-stone-800 hover:bg-stone-100'
+              }`}
             >
               Home
             </button>
-            {navItems.map((item) => (
-              <button
-                key={item.sectionId}
-                type="button"
-                onClick={() => handleLink(item.sectionId)}
-                className="w-full text-left px-4 py-3 min-h-[44px] rounded-xl text-sm font-medium text-stone-800 hover:bg-stone-100"
-              >
-                {item.label}
-              </button>
-            ))}
+            {navItems.map((item) => {
+              const isActive = activeView === item.view;
+              return (
+                <button
+                  key={item.view}
+                  type="button"
+                  onClick={() => handleLink(item.view)}
+                  className={`w-full text-left px-4 py-3 min-h-[44px] rounded-xl text-sm transition-colors ${
+                    isActive
+                      ? 'bg-amber-50 text-amber-900 font-semibold'
+                      : 'font-medium text-stone-800 hover:bg-stone-100'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
           </div>
 
           <div className="pt-3 border-t border-stone-200 grid grid-cols-1 gap-2">

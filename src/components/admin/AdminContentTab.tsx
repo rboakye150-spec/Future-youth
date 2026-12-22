@@ -13,15 +13,20 @@ import { db, getFriendlyErrorMessage } from '../../firebase';
 import { useBandData } from '../../context/BandDataContext';
 import { compressImageToDataUrl, generateDocId } from '../../utils/bandHelpers';
 import { SafeImage } from '../SafeImage';
+import { AdminTeamManager } from './AdminTeamManager';
 import type { WebsiteSettings } from '../../types';
 
-type ContentSection = 'settings' | 'gallery' | 'faqs' | 'chatbot';
+export type ContentSection = 'settings' | 'team' | 'gallery' | 'faqs' | 'chatbot';
 
 export const AdminContentTab: React.FC<{ initialSection?: ContentSection }> = ({
   initialSection = 'settings',
 }) => {
   const { settings, gallery, faqs, chatbotKnowledge, refreshPublicData } = useBandData();
   const [section, setSection] = useState<ContentSection>(initialSection);
+
+  useEffect(() => {
+    setSection(initialSection);
+  }, [initialSection]);
   const [draft, setDraft] = useState<WebsiteSettings>(settings);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -197,6 +202,7 @@ export const AdminContentTab: React.FC<{ initialSection?: ContentSection }> = ({
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
         {[
           { id: 'settings', label: 'Website & Settings' },
+          { id: 'team', label: 'Owners & Admins' },
           { id: 'gallery', label: `Gallery (${gallery.length})` },
           { id: 'faqs', label: `FAQs (${faqs.length})` },
           { id: 'chatbot', label: `AI Knowledge (${chatbotKnowledge.length})` },
@@ -495,6 +501,9 @@ export const AdminContentTab: React.FC<{ initialSection?: ContentSection }> = ({
           </button>
         </form>
       )}
+
+      {/* OWNERS & ADMINS */}
+      {section === 'team' && <AdminTeamManager />}
 
       {/* GALLERY */}
       {section === 'gallery' && (

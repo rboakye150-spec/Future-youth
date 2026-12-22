@@ -175,19 +175,41 @@ export const BandDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       setAdminChecking(true);
-      try {
-        if (nextUser.emailVerified && nextUser.email === BOOTSTRAPPED_OWNER_EMAIL) {
-          setIsAdmin(true);
-        } else {
-          const adminDoc = await getDoc(doc(db, 'admins', nextUser.uid));
-          setIsAdmin(Boolean(nextUser.emailVerified && adminDoc.exists()));
-        }
-      } catch {
-        setIsAdmin(Boolean(nextUser.emailVerified && nextUser.email === BOOTSTRAPPED_OWNER_EMAIL));
-      } finally {
+      const emailLower = (nextUser.email || '').trim().toLowerCase();
+      if (!nextUser.emailVerified) {
+        setIsAdmin(false);
         setAdminChecking(false);
         setAuthReady(true);
+        return;
       }
+
+      if (emailLower === BOOTSTRAPPED_OWNER_EMAIL) {
+        setIsAdmin(true);
+        setAdminChecking(false);
+        setAuthReady(true);
+        return;
+      }
+
+      let authorized = false;
+      try {
+        const adminDoc = await getDoc(doc(db, 'admins', nextUser.uid));
+        if (adminDoc.exists()) authorized = true;
+      } catch {
+        // Ignore if not listed in admins/{uid}
+      }
+
+      if (!authorized && emailLower) {
+        try {
+          const emailDoc = await getDoc(doc(db, 'adminEmails', emailLower));
+          if (emailDoc.exists()) authorized = true;
+        } catch {
+          // Ignore if not listed in adminEmails/{emailLower}
+        }
+      }
+
+      setIsAdmin(authorized);
+      setAdminChecking(false);
+      setAuthReady(true);
     });
     return unsubscribe;
   }, []);
